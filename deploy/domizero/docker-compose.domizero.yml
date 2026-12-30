@@ -20,7 +20,7 @@
 
 services:
   squid:
-    image: ubuntu/squid:7.2-26.04
+    image: ubuntu/squid:6.6-24.04_edge
     container_name: artex-squid
     restart: unless-stopped
     security_opt:
