@@ -19,6 +19,32 @@
 # ARTEX_LLM_PROXY=http://squid:3128 is configured in the env file.
 
 services:
+  # The panel's published ports do not bind while all its networks are
+  # internal, so a tiny socat ingress publishes the console on loopback.
+  # It joins `edge` only to give Docker a routable network for port binding.
+  gateway:
+    image: alpine/socat:latest
+    container_name: artex-gateway
+    restart: unless-stopped
+    security_opt:
+      - "no-new-privileges:true"
+    command: TCP-LISTEN:8787,reuseaddr,fork TCP:artex:8787
+    ports:
+      - "127.0.0.1:8787:8787"
+    depends_on:
+      - artex
+    networks:
+      - default
+      - edge
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  artex:
+    ports: !reset []
+
   squid:
     image: ubuntu/squid:6.6-24.04_edge
     container_name: artex-squid
