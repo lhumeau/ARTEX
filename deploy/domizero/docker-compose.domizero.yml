@@ -1,0 +1,71 @@
+# Docker + Squid confinement overlay for an ARTEX engagement.
+#
+# Use it on top of the repository's docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml \
+#     -f deploy/domizero/docker-compose.domizero.yml \
+#     --env-file deploy/domizero/.env ... 
+#
+# Networks with a fixed subnet so the Squid ACLs can identify the panel and
+# the per-task egress proxies:
+#   default     10.250.0.0/24  internal: panel, PostgreSQL, Squid
+#   egress-net  10.250.1.0/24  internal: per-task egress proxies, Squid
+#   capture-net 10.250.2.0/24  internal: panel recording proxy, task proxies
+#   edge        10.250.3.0/24  external: only Squid has a route out
+#
+# Nothing except Squid can reach the Internet directly. Task traffic goes
+# worker -> per-task egress proxy (ARTEX scope) -> Squid (allowlist) -> target.
+# Panel LLM traffic goes panel -> Squid (allowlist) -> api.mistral.ai when
+# ARTEX_LLM_PROXY=http://squid:3128 is configured in the env file.
+
+services:
+  squid:
+    image: ubuntu/squid:7.2-26.04
+    container_name: artex-squid
+    restart: unless-stopped
+    security_opt:
+      - "no-new-privileges:true"
+    depends_on:
+      - artex
+    volumes:
+      - ./deploy/domizero/squid.conf:/etc/squid/squid.conf:ro
+      - squid-logs:/var/log/squid
+    networks:
+      - default
+      - egress-net
+      - edge
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  default:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.250.0.0/24
+  egress-net:
+    name: ${ARTEX_EGRESS_NET:-egress-net}
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.250.1.0/24
+  capture-net:
+    name: ${ARTEX_CAPTURE_NET:-capture-net}
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.250.2.0/24
+  edge:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.250.3.0/24
+
+volumes:
+  squid-logs:
