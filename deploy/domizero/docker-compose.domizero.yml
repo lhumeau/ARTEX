@@ -19,6 +19,31 @@
 # ARTEX_LLM_PROXY=http://squid:3128 is configured in the env file.
 
 services:
+  # Internal-networked containers cannot use Docker's default external DNS;
+  # CoreDNS sits on the internal networks and on `edge` to resolve targets
+  # while keeping every other container without a direct route out.
+  dns:
+    image: coredns/coredns:1.12.1
+    container_name: artex-dns
+    restart: unless-stopped
+    command: -conf /Corefile
+    security_opt:
+      - "no-new-privileges:true"
+    volumes:
+      - ./deploy/domizero/Corefile:/Corefile:ro
+    networks:
+      default:
+        ipv4_address: 10.250.0.53
+      egress-net:
+        ipv4_address: 10.250.1.53
+      edge:
+        ipv4_address: 10.250.3.53
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   # The panel's published ports do not bind while all its networks are
   # internal, so a tiny socat ingress publishes the console on loopback.
   # It joins `edge` only to give Docker a routable network for port binding.
@@ -43,6 +68,8 @@ services:
         max-file: "3"
 
   artex:
+    dns:
+      - 10.250.0.53
     ports: !reset []
 
   squid:
